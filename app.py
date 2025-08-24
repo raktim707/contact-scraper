@@ -30,8 +30,10 @@ def extract_emails_and_wide_context(url, context_range=10):
 
 
     # Define a regex pattern for matching email addresses
-    # Define a regex pattern for matching email addresses
-    email_pattern = re.compile(r'[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}')
+    email_pattern = re.compile(
+    r"""(?<![=/])\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b(?![\w.]*\.(jpg|jpeg|png|gif|webp|svg|css|js|ico|avif|mp4|mp3))""",
+    re.VERBOSE)
+
 
     # Find all text in the HTML content
     text_elements = soup.find_all(string=True)
@@ -100,100 +102,9 @@ def extract_emails_and_wide_context(url, context_range=10):
     return emails_with_context
 
 
-'''def extract_social_emails_and_wide_context(url, context_range=10):
-    headers = {
-        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0'
-    }
-    resp = requests.get(url, headers=headers, timeout=10)
-    soup = BeautifulSoup(resp.content, 'html.parser')
-    for tag in soup(['script', 'style']):
-        tag.decompose()
 
-    # now only visible text nodes remain
-    text_elements = [
-        elem for elem in soup.find_all(string=True)
-        if elem.parent.name not in ('head', 'title', 'meta', '[document]')
-           and elem.strip()
-    ]
-    #text_elements = soup.find_all(string=True)
-    email_pattern = re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}')
-
-    phone_pattern = re.compile(
-        r'(?:\+1[-.\s]?|1[-.\s]?)?'
-        r'\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}'
-    )
-    found = set()
-
-    found_phones = set()
-
-    results = []
-
-    # Gather social links once
-    socials = {}
-    for name, domain in SOCIAL_DOMAINS.items():
-        link = soup.find('a', href=re.compile(rf'https?://(www\.)?{re.escape(domain)}'))
-        socials[name] = link['href'].strip() if link else ""
-
-    def gather_wide_context(idx):
-        parts = []
-        for i in range(max(0, idx - context_range), idx + context_range + 1):
-            parts.append(text_elements[i].strip())
-        return strip_html_tags(" ".join(parts))
-
-    # 1) Inline text scan for emails
-    for idx, elem in enumerate(text_elements):
-        for email in email_pattern.findall(elem):
-            if email not in found:
-                found.add(email)
-                ctx = gather_wide_context(idx)
-                my_plain_text_context = strip_html_tags(ctx)
-                results.append({
-                    'email': email,
-                     'phone': '',
-                    'context': my_plain_text_context,
-                    **socials
-                })
-
-        # Phones
-        for phone in phone_pattern.findall(elem):
-            normalized = re.sub(r'[\s\-\.\(\)]', '', phone)  # strip formatting
-            if normalized not in found_phones:
-                found_phones.add(normalized)
-                results.append({
-                    'email': '',
-                    'phone': phone.strip(),
-                    'context': gather_wide_context(idx),
-                    **socials
-                })
-
-    # 2) Full‐HTML backup scan
-    html = resp.text
-    for match in email_pattern.finditer(html):
-        email = match.group()
-        if email not in found:
-            found.add(email)
-            start = max(0, match.start() - 1000)
-            end   = min(len(html), match.end() + 1000)
-            ctx = strip_html_tags(html[start:end])
-            results.append({
-                'email': email,
-                'phone': '',
-                'context': ctx,
-                **socials
-            })
-
-    for match in phone_pattern.finditer(html):
-        p = match.group()
-        norm = re.sub(r'[\s\-\.\(\)]', '', p)
-        if norm not in found_phones:
-            found_phones.add(norm)
-            start, end = match.start(), match.end()
-            ctx = strip_html_tags(html[max(0, start-500):end+500])
-            results.append({'email': '', 'phone': p.strip(), 'context': ctx, **socials})
-
-    return results'''
-
+def is_likely_email(email):
+    return not re.search(r'\.(jpg|jpeg|png|gif|svg|css|js|ico|avif|webp|mp4|mp3)$', email, re.IGNORECASE)
 
 def detect_blog_section(soup, base_url):
 
@@ -220,7 +131,11 @@ def extract_social_emails_and_wide_context(url, context_range=10):
         if t.parent.name not in ('head', 'title', 'meta', '[document]') and t.strip()
     ]
 
-    email_pattern = re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}')
+    #email_pattern = re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}')
+    email_pattern = re.compile(
+    r"""(?<![=/])\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b(?![\w.]*\.(jpg|jpeg|png|gif|webp|svg|css|js|ico|avif|mp4|mp3))""",
+    re.VERBOSE
+)
     phone_pattern = re.compile(
         r'(?:\+1[-.\s]?|1[-.\s]?)?'      # country code
         r'\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}'  # area+local
@@ -245,30 +160,23 @@ def extract_social_emails_and_wide_context(url, context_range=10):
         # emails
         for e in email_pattern.findall(elem):
             key = f"email:{e.lower()}"
-            if key not in contacts:
+            print(key)
+            if key not in contacts and is_likely_email(e):
+                print("email is: ", e)
                 contacts[key] = {
                     'email': e,
                     'phone': "",
                     'context': gather_context(idx)
                 }
-        '''# phones
-                                for p in phone_pattern.findall(elem):
-                                    norm = re.sub(r'[^\d]', '', p)  # digits only
-                                    key = f"phone:{norm}"
-                                    if key not in contacts:
-                                        contacts[key] = {
-                                            **socials,
-                                            'email': "",
-                                            'phone': p.strip(),
-                                            'context': gather_context(idx)
-                                        }'''
 
     # full-HTML backup scan (in case something got missed)
     html = resp.text
     for match in email_pattern.finditer(html):
         e = match.group()
         key = f"email:{e.lower()}"
-        if key not in contacts:
+        print("found in html: ", e)
+        if key not in contacts and is_likely_email(e):
+            print("passed filter: ", e)
             start, end = match.start(), match.end()
             ctx = strip_html_tags(html[max(0, start-500):end+500])
             contacts[key] = {'email': e, 'phone': "", 'context': ctx}
@@ -276,17 +184,13 @@ def extract_social_emails_and_wide_context(url, context_range=10):
 
     has_blog, blog_url = detect_blog_section(soup, url)    
 
-    '''for match in phone_pattern.finditer(html):
-                    p = match.group()
-                    norm = re.sub(r'[^\d]', '', p)
-                    key = f"phone:{norm}"
-                    if key not in contacts:
-                        start, end = match.start(), match.end()
-                        ctx = strip_html_tags(html[max(0, start-500):end+500])
-                        contacts[key] = {**socials, 'email': "", 'phone': p.strip(), 'context': ctx}'''
 
     # return as list
-    output = {'socials': socials, 'blog_url': blog_url, 'contacts': list(contacts.values())}
+    filtered_contacts = [
+        contact for contact in contacts.values()
+        if contact.get('email') or contact.get('phone')
+    ]
+    output = {'socials': socials, 'blog_url': blog_url, 'contacts': filtered_contacts}
     return output
 
 
