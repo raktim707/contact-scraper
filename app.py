@@ -3,6 +3,9 @@ import requests
 from bs4 import BeautifulSoup
 import re
 import urllib.parse
+import urllib3
+
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 app = Flask(__name__)
 
@@ -25,7 +28,17 @@ headers = {'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,imag
 def extract_emails_and_wide_context(url, context_range=10):
     # Use BeautifulSoup to parse the HTML content
     headers = {'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/png,image/svg+xml,*/*;q=0.8', 'User-Agent':'Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0'}
-    response = requests.get(url, headers=headers)
+    
+    try:
+        response = requests.get(url, headers=headers, timeout=10)
+    except requests.exceptions.SSLError:
+        try:
+            response = requests.get(url, headers=headers, timeout=10, verify=False)
+        except requests.exceptions.RequestException:
+            return []
+    except requests.exceptions.RequestException:
+        return []
+
     soup = BeautifulSoup(response.content, 'html.parser')
 
 
@@ -118,7 +131,16 @@ def detect_blog_section(soup, base_url):
     return False, None
 
 def extract_social_emails_and_wide_context(url, context_range=10):
-    resp = requests.get(url, headers=headers, timeout=10)
+    try:
+        resp = requests.get(url, headers=headers, timeout=10)
+    except requests.exceptions.SSLError:
+        try:
+            resp = requests.get(url, headers=headers, timeout=10, verify=False)
+        except requests.exceptions.RequestException as e:
+            return {'socials': {}, 'blog_url': None, 'contacts': [], 'error': str(e)}
+    except requests.exceptions.RequestException as e:
+        return {'socials': {}, 'blog_url': None, 'contacts': [], 'error': str(e)}
+
     soup = BeautifulSoup(resp.content, 'html.parser')
 
     # remove scripts/styles
