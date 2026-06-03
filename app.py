@@ -171,7 +171,7 @@ def extract_social_emails_and_wide_context(url, context_range=10):
 
     def gather_context(idx):
         parts = []
-        for i in range(max(0, idx - context_range), idx + context_range + 1):
+        for i in range(max(0, idx - context_range), min(len(text_elements), idx + context_range + 1)):
             parts.append(text_elements[i].strip())
         return strip_html_tags(" ".join(parts))
 
